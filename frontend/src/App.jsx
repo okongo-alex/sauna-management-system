@@ -2,7 +2,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Sidebar from './components/Sidebar'
 import Dashboard from './pages/Dashboard'
 import Members from './pages/Members'
-import Guests from './pages/Guests'
+import MemberProfile from './pages/MemberProfile'
+import CheckIn from './pages/CheckIn'
 import Sessions from './pages/Sessions'
 import Transactions from './pages/Transactions'
 import Alerts from './pages/Alerts'
@@ -19,7 +20,9 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/members" element={<Members />} />
-            <Route path="/guests" element={<Guests />} />
+            <Route path="/members/:id" element={<MemberProfile />} />
+            <Route path="/check-in" element={<CheckIn />} />
+            <Route path="/guests" element={<Navigate to="/check-in" replace />} />
             <Route path="/sessions" element={<Sessions />} />
             <Route path="/transactions" element={<Transactions />} />
             <Route path="/alerts" element={<Alerts />} />

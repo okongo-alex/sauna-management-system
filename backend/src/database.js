@@ -29,6 +29,7 @@ function initSchema() {
       date_of_birth TEXT,
       health_notes  TEXT,
       avatar_url    TEXT,
+      archived_at   TEXT,
       created_at    TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -68,7 +69,12 @@ function initSchema() {
     CREATE TABLE IF NOT EXISTS sessions (
       id              TEXT PRIMARY KEY,
       member_id       TEXT REFERENCES members(id) ON DELETE SET NULL,
-      room            TEXT NOT NULL,
+      room            TEXT NOT NULL DEFAULT 'Steam Room - Male',
+      massage_room    TEXT,
+      service_type    TEXT NOT NULL DEFAULT 'sauna',
+      price           REAL NOT NULL DEFAULT 0,
+      payment_status  TEXT NOT NULL DEFAULT 'unpaid',
+      payment_method  TEXT,
       scheduled_start TEXT NOT NULL,
       scheduled_end   TEXT NOT NULL,
       actual_checkin  TEXT,
@@ -170,6 +176,76 @@ function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_memberships_member ON member_memberships(member_id);
     CREATE INDEX IF NOT EXISTS idx_memberships_status ON member_memberships(status);
   `);
+
+  const sessionColumns = new Set(db.pragma('table_info(sessions)').map((column) => column.name));
+  const additions = [
+    ['massage_room', 'TEXT'],
+    ['service_type', "TEXT NOT NULL DEFAULT 'sauna'"],
+    ['price', 'REAL NOT NULL DEFAULT 0'],
+    ['payment_status', "TEXT NOT NULL DEFAULT 'unpaid'"],
+    ['payment_method', 'TEXT'],
+  ];
+  additions.forEach(([name, definition]) => {
+    if (!sessionColumns.has(name)) {
+      db.exec(`ALTER TABLE sessions ADD COLUMN ${name} ${definition}`);
+    }
+  });
+
+  const memberColumns = new Set(db.pragma('table_info(members)').map((column) => column.name));
+  if (!memberColumns.has('archived_at')) {
+    db.exec(`ALTER TABLE members ADD COLUMN archived_at TEXT`);
+  }
+
+  const companyColumns = new Set(db.pragma('table_info(company_profile)').map((column) => column.name));
+  [
+    ['sauna_session_price_ksh', 'INTEGER'],
+    ['massage_session_price_ksh', 'INTEGER'],
+    ['full_package_price_ksh', 'INTEGER'],
+  ].forEach(([name, definition]) => {
+    if (!companyColumns.has(name)) {
+      db.exec(`ALTER TABLE company_profile ADD COLUMN ${name} ${definition}`);
+    }
+  });
+
+  db.prepare(`
+    UPDATE company_profile
+    SET sauna_session_price_ksh = COALESCE(sauna_session_price_ksh, 1500),
+        massage_session_price_ksh = COALESCE(massage_session_price_ksh, 2500),
+        full_package_price_ksh = COALESCE(full_package_price_ksh, 4000)
+    WHERE id = 1
+  `).run();
+
+  const defaultPlans = [
+    { name: 'Massage session', description: 'One massage session appointment', price: 2500, duration_days: 30, sessions_limit: 1, features: '["Massage treatment","Single-session access"]' },
+    { name: 'Sauna session', description: 'One sauna session appointment', price: 1500, duration_days: 30, sessions_limit: 1, features: '["Steam room access","Single-session access"]' },
+    { name: 'Full package', description: 'Includes both massage and sauna sessions', price: 4000, duration_days: 30, sessions_limit: 2, features: '["Massage + sauna access","Two-session package"]' },
+  ];
+
+  const nameList = defaultPlans.map((plan) => plan.name);
+  const defaultNamePlaceholders = nameList.map(() => '?').join(', ');
+
+  db.prepare(`
+    DELETE FROM membership_plans
+    WHERE name IN (${defaultNamePlaceholders})
+      AND rowid NOT IN (
+        SELECT MIN(rowid)
+        FROM membership_plans
+        WHERE name IN (${defaultNamePlaceholders})
+        GROUP BY name
+      )
+  `).run(...nameList, ...nameList);
+
+  const existingNames = db.prepare(`SELECT name FROM membership_plans WHERE name IN (${defaultNamePlaceholders})`).all(...nameList).map((row) => row.name);
+  const insertPlan = db.prepare(`
+    INSERT INTO membership_plans (id, name, description, price, duration_days, sessions_limit, features, is_active)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+  `);
+
+  defaultPlans.forEach((plan) => {
+    if (!existingNames.includes(plan.name)) {
+      insertPlan.run(uuidv4(), plan.name, plan.description, plan.price, plan.duration_days, plan.sessions_limit, plan.features);
+    }
+  });
 }
 
 module.exports = { getDb, uuidv4 };

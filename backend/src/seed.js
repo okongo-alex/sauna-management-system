@@ -12,11 +12,9 @@ console.log('🌱 Seeding Sauna Management System...\n');
 
 // ── Membership Plans ──────────────────────────────────────────────────────────
 const plans = [
-  { id: uuidv4(), name: 'Day Pass', description: 'Single day unlimited access', price: 25, duration_days: 1, sessions_limit: 1, features: '["Full sauna access","Towel included"]' },
-  { id: uuidv4(), name: 'Monthly Basic', description: 'Unlimited sessions for 30 days', price: 89, duration_days: 30, sessions_limit: null, features: '["Unlimited sessions","Locker access"]' },
-  { id: uuidv4(), name: 'Monthly Premium', description: 'Premium 30-day access with perks', price: 149, duration_days: 30, sessions_limit: null, features: '["Unlimited sessions","Towels & robe","Guest pass x2","Priority booking"]' },
-  { id: uuidv4(), name: 'Annual VIP', description: 'Full-year membership with all perks', price: 999, duration_days: 365, sessions_limit: null, features: '["365 days","Towels & robe","Unlimited guest passes","Personal locker","Massage discount 20%"]' },
-  { id: uuidv4(), name: '10-Session Pack', description: 'Pre-paid pack of 10 sessions', price: 199, duration_days: 90, sessions_limit: 10, features: '["Valid 90 days","Any room","Flexible scheduling"]' },
+  { id: uuidv4(), name: 'Massage session', description: 'One massage session appointment', price: 2500, duration_days: 30, sessions_limit: 1, features: '["Massage treatment","Single-session access"]' },
+  { id: uuidv4(), name: 'Sauna session', description: 'One sauna session appointment', price: 1500, duration_days: 30, sessions_limit: 1, features: '["Steam room access","Single-session access"]' },
+  { id: uuidv4(), name: 'Full package', description: 'Includes both massage and sauna sessions', price: 4000, duration_days: 30, sessions_limit: 2, features: '["Massage + sauna access","Two-session package"]' },
 ];
 
 const planInsert = db.prepare(`INSERT OR IGNORE INTO membership_plans (id, name, description, price, duration_days, sessions_limit, features) VALUES (?, ?, ?, ?, ?, ?, ?)`);
@@ -74,8 +72,6 @@ const equipment = [
   { id: uuidv4(), name: 'Steam Room - Female', type: 'room', location: 'Ground Floor', status: 'operational' },
   { id: uuidv4(), name: 'Massage Room - Male', type: 'room', location: 'Ground Floor', status: 'operational' },
   { id: uuidv4(), name: 'Massage Room - Female', type: 'room', location: 'Ground Floor', status: 'operational' },
-  { id: uuidv4(), name: 'Harvia Electric Heater #1', type: 'heater', location: 'Ground Floor', status: 'operational', last_serviced: toDate(addDays(today, -30)) },
-  { id: uuidv4(), name: 'Harvia Electric Heater #2', type: 'heater', location: 'Ground Floor', status: 'operational', last_serviced: toDate(addDays(today, -45)) },
 ];
 
 const eqInsert = db.prepare(`INSERT OR IGNORE INTO equipment (id, name, type, location, status, last_serviced, notes) VALUES (?, ?, ?, ?, ?, ?, ?)`);
@@ -89,7 +85,7 @@ const sessionData = [
   { member: members[2], room: 'Steam Room - Female', start: today, status: 'active' },
   { member: members[3], room: 'Steam Room - Male', start: addDays(today, 0), status: 'scheduled' },
   { member: members[4], room: 'Steam Room - Female', start: addDays(today, 1), status: 'scheduled' },
-  { member: members[0], room: 'Massage Room - Female', start: addDays(today, 3), status: 'scheduled' },
+  { member: members[0], room: 'Steam Room - Male', start: addDays(today, 3), status: 'scheduled' },
 ];
 
 const sInsert = db.prepare(`INSERT OR IGNORE INTO sessions (id, member_id, room, scheduled_start, scheduled_end, actual_checkin, status) VALUES (?, ?, ?, ?, ?, ?, ?)`);

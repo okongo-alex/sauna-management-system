@@ -1,6 +1,6 @@
 import { useResource } from '../lib/api'
 import { NavLink } from 'react-router-dom'
-import { Activity, ArrowUpRight, Bell, CalendarDays, CheckCircle2, CircleDollarSign, LayoutDashboard, UserRoundPlus, Users, Wrench } from 'lucide-react'
+import { Activity, ArrowUpRight, Bell, CalendarDays, CheckCircle2, CircleDollarSign, LayoutDashboard, LogIn, Users, Wrench } from 'lucide-react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { EmptyState, ErrorState, formatDate, formatMoney, LoadingState, localDate, Metric, PageHeader, Panel, StatusBadge } from '../components/Shared'
 
@@ -60,17 +60,18 @@ export default function Dashboard() {
   })
   const activityVisitCount = activeSessions.length
   const activityClientCount = new Set(activeSessions.filter((session) => session.member_id).map((session) => session.member_id)).size
-  const saunaHealth = equipment ? [
-    { name: 'Operational', value: equipment.filter((item) => item.status === 'operational').length, color: '#f27b4a' },
-    { name: 'Needs attention', value: equipment.filter((item) => item.status !== 'operational').length, color: '#464646' },
-  ] : []
-  if (equipment && equipmentCount === 0) saunaHealth.push({ name: 'No equipment registered', value: 1, color: '#303030' })
+  const roomActivityData = [
+    { name: 'Client activity', value: activityClientCount, color: '#f27b4a' },
+    { name: 'Male sauna', value: activeSessions.filter((session) => session.room === 'Steam Room - Male').length, color: '#86efac' },
+    { name: 'Female sauna', value: activeSessions.filter((session) => session.room === 'Steam Room - Female').length, color: '#60a5fa' },
+    { name: 'Male massage', value: activeSessions.filter((session) => session.room === 'Massage Room - Male' || session.massage_room === 'Massage Room - Male').length, color: '#f9a8d4' },
+    { name: 'Female massage', value: activeSessions.filter((session) => session.room === 'Massage Room - Female' || session.massage_room === 'Massage Room - Female').length, color: '#c4b5fd' },
+  ].filter((segment) => segment.value > 0)
+  const roomActivityTotal = roomActivityData.reduce((total, segment) => total + segment.value, 0)
   const revenueMin = Math.min(0, ...revenuePoints.map((point) => point.net))
   const revenueMax = Math.max(0, ...revenuePoints.map((point) => point.net))
   const revenueRange = revenueMax - revenueMin || 1
   const revenueBaseline = revenueMax || revenueMin ? ((revenueMax / revenueRange) * 100) : 50
-  const operationalCount = saunaHealth[0]?.value || 0
-  const healthPercent = equipmentCount ? Math.round((operationalCount / equipmentCount) * 100) : 0
 
   return ( 
     <div className="page-content">
@@ -84,7 +85,7 @@ export default function Dashboard() {
             <NavLink to="/" end className={({ isActive }) => `quick-tab${isActive ? ' is-active' : ''}`}><LayoutDashboard size={14} />Overview</NavLink>
             <NavLink to="/sessions" className="quick-tab"><CalendarDays size={14} />Book session</NavLink>
             <NavLink to="/members" className="quick-tab"><Users size={14} />Members</NavLink>
-            <NavLink to="/guests" className="quick-tab"><UserRoundPlus size={14} />Guests</NavLink>
+            <NavLink to="/check-in" className="quick-tab"><LogIn size={14} />Check-in</NavLink>
             <NavLink to="/transactions" className="quick-tab"><CircleDollarSign size={14} />Finances</NavLink>
             <NavLink to="/equipment" className="quick-tab"><Wrench size={14} />Facilities</NavLink>
           </nav>
@@ -118,21 +119,22 @@ export default function Dashboard() {
               <div className="lollipop-legend"><span><i />Net after refunds</span><small>Hover a month for payments and refunds</small></div>
             </Panel>
 
-            <Panel title="Sauna health" detail="Operational equipment" className="visual-panel health-panel">
+            <Panel title="Client activity" detail="30-day room usage" className="visual-panel health-panel">
               <div className="donut-wrap">
-                {equipment ? <ResponsiveContainer width="100%" height="100%">
+                {roomActivityData.length ? <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={saunaHealth} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius="67%" outerRadius="91%" paddingAngle={3} stroke="none">
-                      {saunaHealth.map((segment) => <Cell key={segment.name} fill={segment.color} />)}
+                    <Pie data={roomActivityData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius="67%" outerRadius="91%" paddingAngle={3} stroke="none">
+                      {roomActivityData.map((segment) => <Cell key={segment.name} fill={segment.color} />)}
                     </Pie>
                     <Tooltip contentStyle={{ background: '#242424', border: '1px solid #383838', borderRadius: 5, color: '#f4f4f4' }} />
                   </PieChart>
-                </ResponsiveContainer> : <div className="donut-loading">Loading equipment</div>}
-                <div className="donut-center"><strong>{equipmentCount ? `${healthPercent}%` : '—'}</strong><span>{equipmentCount ? 'operational' : 'no data'}</span></div>
+                </ResponsiveContainer> : <div className="donut-loading">Loading activity</div>}
+                <div className="donut-center"><strong>{roomActivityTotal ? `${Math.round((roomActivityData[0]?.value || 0) / roomActivityTotal * 100)}%` : '—'}</strong><span>{roomActivityTotal ? 'client activity' : 'no data'}</span></div>
               </div>
               <div className="donut-legend">
-                <span><i className="legend-operational" />Operational <b>{operationalCount}</b></span>
-                <span><i className="legend-attention" />Needs attention <b>{equipmentCount - operationalCount}</b></span>
+                {roomActivityData.map((segment) => (
+                  <span key={segment.name}><i style={{ background: segment.color }} />{segment.name} <b>{segment.value}</b></span>
+                ))}
               </div>
             </Panel>
 

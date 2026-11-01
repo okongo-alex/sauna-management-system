@@ -40,6 +40,27 @@ router.get('/', (req, res) => {
   res.json({ data: transactions, totals, page: Number(page), limit: Number(limit) });
 });
 
+// GET /api/transactions/gross-totals — completed transaction counts and gross payments by period
+router.get('/gross-totals', (req, res) => {
+  const totals = getDb().prepare(`
+    SELECT
+      COUNT(CASE WHEN status = 'completed' AND DATE(logged_at, 'localtime') = DATE('now', 'localtime') THEN 1 END) AS daily_count,
+      COALESCE(SUM(CASE WHEN status = 'completed' AND type = 'payment' AND DATE(logged_at, 'localtime') = DATE('now', 'localtime') THEN amount ELSE 0 END), 0) AS daily_gross,
+      COUNT(CASE WHEN status = 'completed' AND strftime('%Y-%m', logged_at, 'localtime') = strftime('%Y-%m', 'now', 'localtime') THEN 1 END) AS monthly_count,
+      COALESCE(SUM(CASE WHEN status = 'completed' AND type = 'payment' AND strftime('%Y-%m', logged_at, 'localtime') = strftime('%Y-%m', 'now', 'localtime') THEN amount ELSE 0 END), 0) AS monthly_gross,
+      COUNT(CASE WHEN status = 'completed' AND strftime('%Y', logged_at, 'localtime') = strftime('%Y', 'now', 'localtime') THEN 1 END) AS yearly_count,
+      COALESCE(SUM(CASE WHEN status = 'completed' AND type = 'payment' AND strftime('%Y', logged_at, 'localtime') = strftime('%Y', 'now', 'localtime') THEN amount ELSE 0 END), 0) AS yearly_gross,
+      COALESCE(SUM(CASE WHEN status = 'completed' AND type = 'refund' AND DATE(logged_at, 'localtime') = DATE('now', 'localtime') THEN amount ELSE 0 END), 0) AS daily_refunds,
+      COALESCE(SUM(CASE WHEN status = 'completed' AND type = 'refund' AND strftime('%Y-%m', logged_at, 'localtime') = strftime('%Y-%m', 'now', 'localtime') THEN amount ELSE 0 END), 0) AS monthly_refunds,
+      COALESCE(SUM(CASE WHEN status = 'completed' AND type = 'refund' AND strftime('%Y', logged_at, 'localtime') = strftime('%Y', 'now', 'localtime') THEN amount ELSE 0 END), 0) AS yearly_refunds
+    FROM transactions
+  `).get();
+
+  res.json({ daily: { count: totals.daily_count, gross: totals.daily_gross, refunds: totals.daily_refunds },
+    monthly: { count: totals.monthly_count, gross: totals.monthly_gross, refunds: totals.monthly_refunds },
+    yearly: { count: totals.yearly_count, gross: totals.yearly_gross, refunds: totals.yearly_refunds } });
+});
+
 // GET /api/transactions/summary — revenue summary by period
 router.get('/summary', (req, res) => {
   const db = getDb();

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "rederive": {
+      "source": "EricJujianZou/rederive",
+      "sourceType": "github",
+      "skillPath": "skills/rederive/SKILL.md",
+      "computedHash": "a2db20bbe1bd62eddc68b7c29b0bd545ee77825d2be5dc6b65310de32c90eae5"
+    }
+  }
+}

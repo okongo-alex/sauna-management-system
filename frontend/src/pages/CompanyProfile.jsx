@@ -9,6 +9,9 @@ const initialProfile = {
   email: '',
   phone: '',
   address: '',
+  sauna_session_price_ksh: '',
+  massage_session_price_ksh: '',
+  full_package_price_ksh: '',
   logo_data_url: '',
 }
 
@@ -39,6 +42,9 @@ export default function CompanyProfile() {
       email: data.email || '',
       phone: data.phone || '',
       address: data.address || '',
+      sauna_session_price_ksh: data.sauna_session_price_ksh ?? '',
+      massage_session_price_ksh: data.massage_session_price_ksh ?? '',
+      full_package_price_ksh: data.full_package_price_ksh ?? '',
       logo_data_url: data.logo_data_url || '',
     })
   }, [data])
@@ -119,6 +125,9 @@ export default function CompanyProfile() {
                 <label>Tagline<input name="tagline" value={form.tagline} onChange={updateField} maxLength="120" placeholder="Short description" /></label>
                 <label>Contact email<input name="email" type="email" value={form.email} onChange={updateField} placeholder="hello@example.com" /></label>
                 <label>Phone number<input name="phone" type="tel" value={form.phone} onChange={updateField} placeholder="Business phone" /></label>
+                <label>Sauna session price (KSh)<input name="sauna_session_price_ksh" type="number" min="0" step="50" value={form.sauna_session_price_ksh} onChange={updateField} placeholder="1500" /></label>
+                <label>Massage session price (KSh)<input name="massage_session_price_ksh" type="number" min="0" step="50" value={form.massage_session_price_ksh} onChange={updateField} placeholder="2500" /></label>
+                <label>Full package price (KSh)<input name="full_package_price_ksh" type="number" min="0" step="50" value={form.full_package_price_ksh} onChange={updateField} placeholder="4000" /></label>
                 <label className="field-wide">Address<textarea name="address" value={form.address} onChange={updateField} rows="3" placeholder="Business address" /></label>
                 <div className="form-actions"><button className="button button-primary" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving…' : 'Save profile'}</button></div>
               </div>

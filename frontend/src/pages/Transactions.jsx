@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CalendarDays, Plus, TrendingUp } from 'lucide-react'
 import { request, useResource } from '../lib/api'
 import { EmptyState, ErrorState, formatDate, formatMoney, LoadingState, Metric, Notice, PageHeader, Panel } from '../components/Shared'
 
@@ -9,6 +9,7 @@ export default function Transactions() {
   const [notice, setNotice] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const { data, loading, error, reload } = useResource(`/transactions?limit=100${type ? `&type=${type}` : ''}`)
+  const { data: grossTotals, error: grossTotalsError, reload: reloadGrossTotals } = useResource('/transactions/gross-totals')
   const { data: membersData } = useResource('/members?limit=100')
   const rows = data?.data || []
 
@@ -35,6 +36,12 @@ export default function Transactions() {
     <div className="page-content">
       <PageHeader eyebrow="Finance" title="Transactions" description="Revenue and refunds recorded across the club." action={<button className="button button-primary" onClick={() => setShowForm((value) => !value)}><Plus size={17} />Record transaction</button>} />
       <Notice tone="success">{notice}</Notice><Notice>{errorMessage}</Notice>
+      {grossTotalsError && <ErrorState message={grossTotalsError} onRetry={reloadGrossTotals} />}
+      {grossTotals && <div className="metric-grid finance-period-grid">
+        <Metric label="Gross today" value={formatMoney(grossTotals.daily.gross)} note={`${grossTotals.daily.count} completed · ${formatMoney(grossTotals.daily.refunds)} refunds`} icon={CalendarDays} />
+        <Metric label="Gross this month" value={formatMoney(grossTotals.monthly.gross)} note={`${grossTotals.monthly.count} completed · ${formatMoney(grossTotals.monthly.refunds)} refunds`} icon={TrendingUp} tone="orange" />
+        <Metric label="Gross this year" value={formatMoney(grossTotals.yearly.gross)} note={`${grossTotals.yearly.count} completed · ${formatMoney(grossTotals.yearly.refunds)} refunds`} icon={ArrowUpRight} tone="blue" />
+      </div>}
       <div className="metric-grid metric-grid-compact">
         <Metric label="Recorded revenue" value={formatMoney(data?.totals?.total_revenue)} note="Completed payments" icon={ArrowUpRight} />
         <Metric label="Refunds" value={formatMoney(data?.totals?.total_refunds)} note="Completed refunds" icon={ArrowDownLeft} tone="orange" />

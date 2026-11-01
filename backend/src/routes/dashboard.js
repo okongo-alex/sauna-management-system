@@ -8,12 +8,14 @@ router.get('/', (req, res) => {
   const today = new Date().toISOString().split('T')[0];
 
   // Member stats
-  const totalMembers = db.prepare(`SELECT COUNT(*) AS cnt FROM members`).get().cnt;
+  const totalMembers = db.prepare(`SELECT COUNT(*) AS cnt FROM members WHERE archived_at IS NULL`).get().cnt;
   const activeMembers = db.prepare(`
-    SELECT COUNT(DISTINCT member_id) AS cnt FROM member_memberships WHERE status = 'active'
+    SELECT COUNT(DISTINCT mm.member_id) AS cnt FROM member_memberships mm
+    JOIN members m ON m.id = mm.member_id
+    WHERE mm.status = 'active' AND m.archived_at IS NULL
   `).get().cnt;
   const newMembersThisMonth = db.prepare(`
-    SELECT COUNT(*) AS cnt FROM members WHERE strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now')
+    SELECT COUNT(*) AS cnt FROM members WHERE archived_at IS NULL AND strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now')
   `).get().cnt;
 
   // Today's sessions

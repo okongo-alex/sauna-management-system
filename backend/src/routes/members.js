@@ -16,11 +16,12 @@ router.get('/', (req, res) => {
     FROM members m
     LEFT JOIN member_memberships mm ON mm.member_id = m.id AND mm.status = 'active'
     LEFT JOIN membership_plans mp ON mp.id = mm.plan_id
+    WHERE m.archived_at IS NULL
   `;
   const params = [];
 
   if (search) {
-    query += ` WHERE m.name LIKE ? OR m.email LIKE ? OR m.phone LIKE ?`;
+    query += ` AND (m.name LIKE ? OR m.email LIKE ? OR m.phone LIKE ?)`;
     const s = `%${search}%`;
     params.push(s, s, s);
   }
@@ -29,7 +30,7 @@ router.get('/', (req, res) => {
   params.push(Number(limit), Number(offset));
 
   const members = db.prepare(query).all(...params);
-  const total = db.prepare(`SELECT COUNT(*) AS cnt FROM members`).get().cnt;
+  const total = db.prepare(`SELECT COUNT(*) AS cnt FROM members WHERE archived_at IS NULL`).get().cnt;
 
   res.json({ data: members, total, page: Number(page), limit: Number(limit) });
 });
@@ -90,6 +91,7 @@ router.put('/:id', (req, res) => {
 
   const member = db.prepare(`SELECT * FROM members WHERE id = ?`).get(req.params.id);
   if (!member) return res.status(404).json({ error: 'Member not found' });
+  if (member.archived_at) return res.status(409).json({ error: 'Archived member profiles cannot be edited' });
 
   db.prepare(`
     UPDATE members
@@ -106,14 +108,33 @@ router.put('/:id', (req, res) => {
   res.json(db.prepare(`SELECT * FROM members WHERE id = ?`).get(req.params.id));
 });
 
-// DELETE /api/members/:id — soft delete (or hard delete)
+// DELETE /api/members/:id — anonymize member and preserve historical activity
 router.delete('/:id', (req, res) => {
   const db = getDb();
   const member = db.prepare(`SELECT * FROM members WHERE id = ?`).get(req.params.id);
   if (!member) return res.status(404).json({ error: 'Member not found' });
+  if (member.archived_at) return res.status(409).json({ error: 'Member is already archived' });
 
-  db.prepare(`DELETE FROM members WHERE id = ?`).run(req.params.id);
-  res.json({ message: 'Member deleted successfully', id: req.params.id });
+  const archivedName = `Former member ${req.params.id.slice(0, 8)}`;
+  const archivedEmail = `former-${req.params.id}@archived.invalid`;
+  db.transaction(() => {
+    db.prepare(`
+      UPDATE member_memberships SET status = 'cancelled'
+      WHERE member_id = ? AND status = 'active'
+    `).run(req.params.id);
+    db.prepare(`
+      UPDATE sessions SET status = 'cancelled'
+      WHERE member_id = ? AND status = 'scheduled' AND julianday(scheduled_start) > julianday('now')
+    `).run(req.params.id);
+    db.prepare(`
+      UPDATE members
+      SET name = ?, email = ?, phone = NULL, date_of_birth = NULL, health_notes = NULL,
+          avatar_url = NULL, archived_at = datetime('now'), updated_at = datetime('now')
+      WHERE id = ?
+    `).run(archivedName, archivedEmail, req.params.id);
+  })();
+
+  res.json({ message: 'Member profile anonymized; historical activity retained', id: req.params.id });
 });
 
 module.exports = router;

@@ -1,24 +1,29 @@
 import { useState } from 'react'
 import { BellRing, CalendarPlus, Check, LogOut, MailWarning, UserRoundPlus, X } from 'lucide-react'
 import { request, useResource } from '../lib/api'
-import { BOOKABLE_ROOMS } from '../lib/rooms'
-import { EmptyState, ErrorState, formatDate, formatMoney, LoadingState, localDate, Notice, PageHeader, Panel, StatusBadge } from '../components/Shared'
+import { MASSAGE_ROOMS, SAUNA_ROOMS, SESSION_SERVICES } from '../lib/rooms'
+import { EmptyState, ErrorState, formatDate, formatMoney, LoadingState, localDate, Notice, PageHeader, Panel, PaymentDialog, StatusBadge } from '../components/Shared'
 
 function getGuestDetails(session) {
   if (session.notes?.startsWith('guest:')) {
     try {
-      return JSON.parse(session.notes.slice(6))
+      const details = JSON.parse(session.notes.slice(6))
+      return { ...details, price: Number(details.price ?? details.walk_in_fee ?? 0) }
     } catch {
-      return { name: 'Walk-in guest', phone: '', email: '', walk_in_fee: 0 }
+      return { name: 'Walk-in guest', phone: '', email: '', price: 0 }
     }
   }
-  return { name: 'Walk-in guest', phone: session.notes || '', email: '', walk_in_fee: 0 }
+  return { name: 'Walk-in guest', phone: session.notes || '', email: '', price: 0 }
 }
 
 export default function Guests() {
   const [date, setDate] = useState(localDate())
   const [notice, setNotice] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
+  const [serviceType, setServiceType] = useState('sauna')
+  const [selectedRoom, setSelectedRoom] = useState(SAUNA_ROOMS[0])
+  const [checkInSession, setCheckInSession] = useState(null)
+  const [processingPayment, setProcessingPayment] = useState(false)
   const { data: sessions, loading, error, reload } = useResource('/sessions')
   const guests = (sessions || []).filter((session) => !session.member_id)
   const todaysGuests = guests.filter((session) => localDate(session.scheduled_start) === localDate())
@@ -34,7 +39,7 @@ export default function Guests() {
       name: fields.name.trim(),
       phone: fields.phone.trim(),
       email: fields.email.trim(),
-      walk_in_fee: Number(fields.walk_in_fee || 0),
+      price: Number(fields.price || 0),
     }
 
     setNotice('')
@@ -44,36 +49,64 @@ export default function Guests() {
         method: 'POST',
         body: JSON.stringify({
           room: fields.room,
+          massage_room: fields.massage_room || null,
+          service_type: fields.service_type,
+          price: guest.price,
+          pay_at_booking: fields.payment_timing === 'booking',
+          payment_method: fields.payment_method,
           scheduled_start: start.toISOString(),
           scheduled_end: new Date(start.getTime() + 60 * 60 * 1000).toISOString(),
           notes: `guest:${JSON.stringify(guest)}`,
         }),
       })
       form.reset()
-      setNotice(`${guest.name} added to the guest schedule.`)
+      setServiceType('sauna')
+      setSelectedRoom(SAUNA_ROOMS[0])
+      setNotice(fields.payment_timing === 'booking' ? `${guest.name} booked and payment recorded.` : `${guest.name} booked; payment is due at check-in.`)
       reload()
     } catch (requestError) {
       setErrorMessage(requestError.message)
     }
   }
 
-  async function updateGuest(session, action) {
+  async function updateGuest(session, action, body = {}) {
     setNotice('')
     setErrorMessage('')
     try {
       const guest = getGuestDetails(session)
-      const body = action === 'checkout'
-        ? { walk_in_fee: Number(guest.walk_in_fee || 0), payment_method: 'cash' }
-        : undefined
       await request(`/sessions/${session.id}/${action}`, {
         method: 'PATCH',
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        ...(Object.keys(body).length ? { body: JSON.stringify(body) } : {}),
       })
       setNotice(action === 'checkin' ? `${guest.name} checked in.` : action === 'checkout' ? `${guest.name} checked out.` : 'Guest booking cancelled.')
       reload()
+      return true
     } catch (requestError) {
       setErrorMessage(requestError.message)
+      return false
     }
+  }
+
+  function startGuestCheckIn(session) {
+    if (Number(session.price) > 0 && session.payment_status !== 'paid') {
+      setCheckInSession(session)
+      return
+    }
+    updateGuest(session, 'checkin')
+  }
+
+  async function confirmGuestCheckIn(paymentMethod) {
+    if (!checkInSession) return
+    setProcessingPayment(true)
+    const success = await updateGuest(checkInSession, 'checkin', { payment_method: paymentMethod })
+    setProcessingPayment(false)
+    if (success) setCheckInSession(null)
+  }
+
+  function handleServiceChange(event) {
+    const nextService = event.target.value
+    setServiceType(nextService)
+    setSelectedRoom(nextService === 'massage' ? MASSAGE_ROOMS[0] : SAUNA_ROOMS[0])
   }
 
   async function notifyGuest(session, type) {
@@ -102,14 +135,18 @@ export default function Guests() {
         <article className="metric metric-blue"><div className="metric-topline"><span>All guest bookings</span><CalendarPlus size={17} /></div><strong>{guests.length}</strong></article>
       </div>
 
-      <Panel title="Add a guest visit" detail="Guest sessions last one hour; optional entry fees are recorded at checkout." className="form-panel guest-form-panel">
+      <Panel title="Add a guest visit" detail="Choose the package and when payment will be collected." className="form-panel guest-form-panel">
         <form className="form-grid guest-form" onSubmit={bookGuest}>
           <label>Guest name<input name="name" required maxLength="100" placeholder="Full name" /></label>
           <label>Phone number<input name="phone" type="tel" maxLength="40" placeholder="Optional contact number" /></label>
           <label>Email<input name="email" type="email" maxLength="254" placeholder="Optional email address" /></label>
-          <label>Room<select name="room">{BOOKABLE_ROOMS.map((room) => <option key={room}>{room}</option>)}</select></label>
+          <label>Package<select name="service_type" value={serviceType} onChange={handleServiceChange}>{SESSION_SERVICES.map((service) => <option key={service.value} value={service.value}>{service.label}</option>)}</select></label>
+          <label>{serviceType === 'massage' ? 'Massage room' : 'Steam room'}<select name="room" value={selectedRoom} onChange={(event) => setSelectedRoom(event.target.value)}>{(serviceType === 'massage' ? MASSAGE_ROOMS : SAUNA_ROOMS).map((room) => <option key={room}>{room}</option>)}</select></label>
+          {serviceType === 'full_package' && <label>Included massage room<input name="massage_room" value={selectedRoom.endsWith('Male') ? MASSAGE_ROOMS[0] : MASSAGE_ROOMS[1]} readOnly /></label>}
           <label>Visit starts<input name="scheduled_start" type="datetime-local" required /></label>
-          <label>Entry fee (KES)<input name="walk_in_fee" type="number" min="0" step="1" defaultValue="0" /></label>
+          <label>Session price (KES)<input name="price" type="number" min="0" step="1" required placeholder="Enter amount" /></label>
+          <label>Payment timing<select name="payment_timing" defaultValue="checkin"><option value="booking">Pay at booking</option><option value="checkin">Pay at check-in</option></select></label>
+          <label>Payment method<select name="payment_method" defaultValue="cash"><option value="cash">Cash</option><option value="card">Card</option><option value="mobile">Mobile money</option><option value="bank_transfer">Bank transfer</option></select></label>
           <div className="form-actions"><button className="button button-primary" type="submit"><UserRoundPlus size={16} />Add guest</button></div>
         </form>
       </Panel>
@@ -117,15 +154,17 @@ export default function Guests() {
       <Panel title="Guest schedule" detail={`${visibleGuests.length} visits`} action={<label className="date-field"><span>Date</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>}>
         {error && <ErrorState message={error} onRetry={reload} />}
         {loading ? <LoadingState /> : visibleGuests.length ? <div className="table-scroll"><table>
-          <thead><tr><th>Guest</th><th>Visit</th><th>Room</th><th>Entry fee</th><th>Status</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Guest</th><th>Visit</th><th>Package</th><th>Room(s)</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{visibleGuests.map((session) => {
             const guest = getGuestDetails(session)
             return <tr key={session.id}>
               <td><strong>{guest.name}</strong>{(guest.email || guest.phone) && <small className="table-subline">{guest.email || guest.phone}</small>}</td>
               <td><strong>{formatDate(session.scheduled_start, { hour: 'numeric', minute: '2-digit' })}</strong><small className="table-subline">until {formatDate(session.scheduled_end, { hour: 'numeric', minute: '2-digit' })}</small></td>
-              <td>{session.room}</td><td>{Number(guest.walk_in_fee) > 0 ? formatMoney(guest.walk_in_fee) : '—'}</td><td><StatusBadge value={session.status} /></td>
+              <td>{SESSION_SERVICES.find((service) => service.value === session.service_type)?.label || 'Sauna session'}</td>
+              <td>{session.room}{session.massage_room && <small className="table-subline">+ {session.massage_room}</small>}</td>
+              <td><strong>{formatMoney(session.price ?? guest.price)}</strong><small className="table-subline"><StatusBadge value={session.payment_status} /></small></td><td><StatusBadge value={session.status} /></td>
               <td className="row-actions">
-                {session.status === 'scheduled' && <button className="icon-button" aria-label={`Check in ${guest.name}`} title="Check in guest" onClick={() => updateGuest(session, 'checkin')}><Check size={16} /></button>}
+                {session.status === 'scheduled' && <button className="icon-button" aria-label={`Check in ${guest.name}`} title={session.payment_status === 'paid' ? 'Check in guest' : `Collect ${formatMoney(session.price)} and check in`} onClick={() => startGuestCheckIn(session)}><Check size={16} /></button>}
                 {session.status === 'active' && <button className="icon-button" aria-label={`Check out ${guest.name}`} title="Check out guest" onClick={() => updateGuest(session, 'checkout')}><LogOut size={16} /></button>}
                 {session.status === 'scheduled' && new Date(session.scheduled_start) > new Date() && <button className="icon-button" aria-label={`Send reminder to ${guest.name}`} title="Send appointment reminder" onClick={() => notifyGuest(session, 'upcoming')}><BellRing size={16} /></button>}
                 {session.status === 'scheduled' && new Date(session.scheduled_end) <= new Date() && <button className="icon-button icon-danger" aria-label={`Mark ${guest.name} missed and notify`} title="Mark missed and notify guest" onClick={() => notifyGuest(session, 'missed')}><MailWarning size={16} /></button>}
@@ -135,6 +174,7 @@ export default function Guests() {
           })}</tbody>
         </table></div> : <EmptyState title="No guest visits on this date" detail="Add a guest visit above or select another date." />}
       </Panel>
+      {checkInSession && <PaymentDialog session={checkInSession} saving={processingPayment} onCancel={() => setCheckInSession(null)} onConfirm={confirmGuestCheckIn} />}
     </div>
   )
 }
