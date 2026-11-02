@@ -74,7 +74,7 @@ export default function Members() {
             <option value="mobile">Mobile money</option>
             <option value="bank_transfer">Bank transfer</option>
           </select></label>
-          {selectedPlan && <div className="field-wide"><strong>{selectedPlan.name}</strong> — {formatMoney(selectedPlan.price)} for {selectedPlan.duration_days} days</div>}
+          {selectedPlan && <div className="field-wide"><strong>{selectedPlan.name}</strong> — {formatMoney(selectedPlan.price)} per day · 28-day month: {formatMoney(selectedPlan.price * 28)} · 12-month year: {formatMoney(selectedPlan.price * 28 * 12)}</div>}
           <label className="field-wide">Health notes<textarea name="health_notes" rows="2" placeholder="Relevant care notes (optional)" /></label>
           <div className="form-actions"><button className="button button-primary" type="submit"><UserRoundPlus size={16} />Save member</button><button className="button button-quiet" type="button" onClick={() => setShowForm(false)}>Cancel</button></div>
         </form>

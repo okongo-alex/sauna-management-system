@@ -2,7 +2,11 @@
   "name": "sauna-management-system",
   "private": true,
   "scripts": {
-    "dev": "npm --prefix frontend run dev",
-    "dev:backend": "npm --prefix backend run dev"
+    "dev": "node scripts/dev.cjs",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.6"
   }
 }
