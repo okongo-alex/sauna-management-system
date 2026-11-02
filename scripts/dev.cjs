@@ -2,6 +2,8 @@ const { spawn } = require('node:child_process')
 const path = require('node:path')
 
 const root = path.dirname(__dirname)
+const children = new Set()
+let stopping = false
 
 async function isHealthy(url, validate) {
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -25,54 +27,75 @@ async function waitForHealthy(name, url, validate, hasExited) {
   throw new Error(`${name} did not become healthy within 120 seconds at ${url}`)
 }
 
+function stopServices(exitCode, message) {
+  if (stopping) return
+  stopping = true
+  if (message) console.error(message)
+  process.exitCode = exitCode
+  for (const child of children) child.kill()
+}
+
+process.on('SIGINT', () => stopServices(0))
+process.on('SIGTERM', () => stopServices(0))
+
+function startService(name, script, args, cwd) {
+  console.log(`[dev] Starting ${name}`)
+  const child = spawn(process.execPath, [script, ...args], { cwd, stdio: 'inherit' })
+  children.add(child)
+  let failedToStart = false
+
+  child.on('error', (error) => {
+    failedToStart = true
+    stopServices(1, `[dev] Could not start ${name}: ${error.message}`)
+  })
+  child.on('exit', (code) => {
+    children.delete(child)
+    if (!stopping) {
+      stopServices(code || 1, `[dev] ${name} exited unexpectedly with code ${code ?? 'unknown'}`)
+    }
+  })
+
+  return {
+    hasExited: () => failedToStart || child.exitCode !== null || stopping,
+  }
+}
+
 ;(async () => {
-  const services = []
   const backendUrl = 'http://localhost:3001/api/health'
   const frontendUrl = 'http://localhost:3000/@vite/client'
-  const backendHealthy = (body) => JSON.parse(body).status === 'ok'
+  const backendHealthy = (body) => {
+    try {
+      return JSON.parse(body).status === 'ok'
+    } catch {
+      return false
+    }
+  }
   const frontendHealthy = (body) => body.includes('createHotContext')
 
   if (!await isHealthy(backendUrl, backendHealthy)) {
-    services.push(['backend', 'dev:backend'])
-  }
-  if (!await isHealthy(frontendUrl, frontendHealthy)) {
-    services.push(['frontend', 'dev:frontend'])
+    const backend = startService(
+      'backend',
+      path.join(root, 'backend', 'node_modules', 'nodemon', 'bin', 'nodemon.js'),
+      ['src/index.js'],
+      path.join(root, 'backend'),
+    )
+    await waitForHealthy('backend', backendUrl, backendHealthy, backend.hasExited)
   }
 
-  for (const [name] of services) console.log(`[dev] Starting ${name}`)
-  if (!services.length) {
+  if (!await isHealthy(frontendUrl, frontendHealthy)) {
+    const frontend = startService(
+      'frontend',
+      path.join(root, 'frontend', 'node_modules', 'vite', 'bin', 'vite.js'),
+      ['--port', '3000'],
+      path.join(root, 'frontend'),
+    )
+    await waitForHealthy('frontend', frontendUrl, frontendHealthy, frontend.hasExited)
+  }
+
+  if (children.size === 0) {
     console.log('[dev] Frontend and backend are already running on ports 3000 and 3001.')
     return
   }
 
-  const runner = spawn(process.execPath, [
-    path.join(root, 'node_modules', 'concurrently', 'dist', 'bin', 'index.js'),
-    '-k',
-    '-n',
-    services.map(([name]) => name).join(','),
-    ...services.map(([, script]) => `npm:${script}`),
-  ], { cwd: root, stdio: 'inherit' })
-  let runnerExited = false
-  runner.on('error', (error) => {
-    runnerExited = true
-    console.error(`[dev] Could not start services: ${error.message}`)
-    process.exitCode = 1
-  })
-  runner.on('exit', (code) => {
-    runnerExited = true
-    process.exitCode = code ?? 1
-  })
-
-  try {
-    await Promise.all(services.map(([name]) => {
-      const url = name === 'backend' ? backendUrl : frontendUrl
-      const validate = name === 'backend' ? backendHealthy : frontendHealthy
-      return waitForHealthy(name, url, validate, () => runnerExited)
-    }))
-    console.log('[dev] All requested services are healthy.')
-  } catch (error) {
-    console.error(`[dev] ${error.message}`)
-    runner.kill('SIGINT')
-    process.exitCode = 1
-  }
+  console.log('[dev] All requested services are healthy.')
 })()
